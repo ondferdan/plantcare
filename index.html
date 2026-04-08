@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#22c55e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Rostliny">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Moje Rostliny</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@700;900&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #060d06; --surface: rgba(255,255,255,0.04);
+  --border: rgba(255,255,255,0.08); --green: #22c55e;
+  --bright: #4ade80; --text: #e0e8e0; --muted: #3a5a3a;
+  --display: 'Fraunces', serif; --sans: 'DM Sans', sans-serif;
+}
+html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+input, button, select, textarea { font-family: var(--sans); }
+input { outline: none; }
+input:focus { border-color: rgba(34,197,94,0.45) !important; }
+::-webkit-scrollbar { width: 3px; }
+::-webkit-scrollbar-thumb { background: #1a3a1a; border-radius: 2px; }
+
+@keyframes fadeUp   { from { opacity:0; transform:translateY(10px) } to { opacity:1; transform:translateY(0) } }
+@keyframes slideUp  { from { transform:translateY(100%) } to { transform:translateY(0) } }
+@keyframes slideIn  { from { opacity:0; transform:translateX(30px) } to { opacity:1; transform:translateX(0) } }
+@keyframes spin     { to { transform:rotate(360deg) } }
+@keyframes blink    { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+#app { max-width: 480px; margin: 0 auto; min-height: 100dvh; padding-bottom: 80px; }
+
+.bottom-nav {
+  position: fixed; bottom: 0; left: 50%; transform: translateX(-50%);
+  width: 100%; max-width: 480px; background: rgba(6,13,6,0.96);
+  border-top: 1px solid rgba(255,255,255,0.07);
+  padding: 10px 0 max(18px, env(safe-area-inset-bottom));
+  display: flex; justify-content: space-around;
+  backdrop-filter: blur(20px); z-index: 100;
+}
+.nav-btn { display:flex; flex-direction:column; align-items:center; gap:3px; background:none; border:none; cursor:pointer; padding:4px 18px; transition:transform .12s; }
+.nav-btn:active { transform:scale(.9); }
+.nav-btn .ico { font-size:20px; transition:transform .15s; }
+.nav-btn.active .ico { transform:scale(1.15); }
+.nav-btn .lbl { font-size:10px; color:var(--muted); font-weight:400; }
+.nav-btn.active .lbl { color:var(--bright); font-weight:700; }
+
+.grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; animation:fadeUp .3s ease; }
+
+.card {
+  background:var(--surface); border:1px solid var(--border);
+  border-radius:16px; padding:14px; cursor:pointer; position:relative;
+  overflow:hidden; transition:transform .12s, background .12s;
+  -webkit-user-select:none; user-select:none;
+}
+.card:active { transform:scale(.97); }
+.card.urgent { background:rgba(251,191,36,.07); border-color:rgba(251,191,36,.3); }
+.card .bar { position:absolute; top:0; left:0; right:0; height:3px; opacity:.7; }
+.card .thumb { width:44px; height:44px; border-radius:10px; overflow:hidden; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+.card .thumb img { width:100%; height:100%; object-fit:cover; }
+.card .pname { font-weight:700; font-size:14px; color:#f0f4f0; font-family:var(--display); line-height:1.2; }
+.card .latin { font-size:10px; color:var(--muted); font-style:italic; margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.arow { display:flex; gap:5px; margin-top:10px; }
+.abtn { flex:1; padding:7px 0; border-radius:8px; border:none; cursor:pointer; font-size:11px; font-weight:600; transition:opacity .12s; }
+.abtn.w-due { background:rgba(34,211,238,.18); color:#22d3ee; }
+.abtn.f-due { background:rgba(251,191,36,.18); color:#fbbf24; }
+.abtn.ok   { background:rgba(255,255,255,.05); color:#3a5a3a; }
+
+.dot { width:7px; height:7px; border-radius:50%; flex-shrink:0; }
+
+.overlay { position:fixed; inset:0; background:rgba(0,0,0,.76); z-index:500; display:flex; align-items:flex-end; justify-content:center; }
+.sheet { background:#0a140a; border:1px solid rgba(255,255,255,.09); border-radius:22px 22px 0 0; padding:24px; width:100%; max-width:480px; max-height:88vh; overflow-y:auto; animation:slideUp .28s ease; }
+
+.field { display:flex; flex-direction:column; gap:4px; }
+.field label { font-size:10px; color:var(--muted); letter-spacing:.6px; font-weight:700; }
+.field input, .field select { padding:9px 12px; border-radius:8px; border:1px solid rgba(255,255,255,.1); background:rgba(255,255,255,.05); color:var(--text); font-size:13px; width:100%; }
+
+.btn-p { width:100%; padding:13px; border-radius:10px; border:none; cursor:pointer; background:var(--green); color:#000; font-size:14px; font-weight:800; }
+.btn-g { width:100%; padding:11px; border-radius:10px; border:1px dashed rgba(255,255,255,.12); cursor:pointer; background:transparent; color:#5a7a5a; font-size:13px; }
+.btn-d { width:100%; padding:9px; border-radius:10px; border:none; cursor:pointer; background:rgba(239,68,68,.08); color:#f87171; font-size:12px; }
+.btn-i { background:rgba(255,255,255,.06); border:none; border-radius:8px; color:#666; font-size:15px; padding:4px 10px; cursor:pointer; }
+
+.toast-wrap { position:fixed; top:20px; right:20px; z-index:9999; display:flex; flex-direction:column; gap:6px; pointer-events:none; }
+.toast { padding:10px 15px; border-radius:10px; font-size:13px; max-width:260px; animation:slideIn .28s ease; box-shadow:0 4px 20px rgba(0,0,0,.4); }
+.toast.s { background:#14532d; color:#fff; }
+.toast.w { background:#78350f; color:#fff; }
+.toast.i { background:#1e3a5f; color:#fff; }
+
+.offline-bar { background:rgba(239,68,68,.12); border:1px solid rgba(239,68,68,.25); padding:8px 20px; font-size:12px; color:#f87171; text-align:center; display:none; }
+.offline-bar.show { display:block; }
+
+.notif-bar { margin:12px 20px 0; padding:11px 14px; border-radius:11px; background:rgba(34,197,94,.07); border:1px solid rgba(34,197,94,.2); display:flex; align-items:center; gap:12px; }
+.urgent-bar { margin:12px 20px 0; padding:11px 14px; border-radius:11px; background:rgba(251,191,36,.09); border:1px solid rgba(251,191,36,.22); }
+
+.sec { font-size:11px; font-weight:700; color:var(--muted); letter-spacing:1px; margin-bottom:12px; }
+.stat-card { background:var(--surface); border-radius:12px; padding:16px; border:1px solid var(--border); }
+.cal-item { display:flex; gap:10px; align-items:center; padding:9px 12px; background:var(--surface); border-radius:9px; margin-bottom:5px; border:1px solid var(--border); }
+
+/* plant species database chips */
+.species-chip { padding:8px 12px; border-radius:10px; border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.04); cursor:pointer; transition:background .12s; text-align:left; }
+.species-chip:hover, .species-chip:active { background:rgba(34,197,94,.1); border-color:rgba(34,197,94,.3); }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="toast-wrap" id="TC"></div>
+
+<script>
+'use strict';
+
+// ═══════════════════════════════════════════════════════════
+// CONSTANTS & HELPERS
+// ═══════════════════════════════════════════════════════════
+const SM = { spring:1.0, summer:0.75, autumn:1.3, winter:1.8 };
+const SL = { spring:"🌱 Jaro", summer:"☀️ Léto", autumn:"🍂 Podzim", winter:"❄️ Zima" };
+const SC = { excellent:"#4ade80", good:"#a3e635", fair:"#fbbf24", poor:"#f87171" };
+const SN = { excellent:"Výborný", good:"Dobrý", fair:"Slabší", poor:"Špatný" };
+
+// Built-in offline species database
+const SPECIES_DB = [
+  { name:"Monstera deliciosa", nickname:"Monstera", waterDays:7, fertilizeDays:30, light:"Nepřímé světlo", notes:"Otírej listy hadříkem.", emoji:"🌿", color:"#22c55e" },
+  { name:"Sansevieria trifasciata", nickname:"Tchynin jazyk", waterDays:14, fertilizeDays:60, light:"Toleruje stín", notes:"Přelití = smrt. Méně je více.", emoji:"🗡️", color:"#84cc16" },
+  { name:"Spathiphyllum", nickname:"Lopatkovec", waterDays:5, fertilizeDays:21, light:"Polostín", notes:"Svěšené listy = žízeň.", emoji:"🌸", color:"#f472b6" },
+  { name:"Ficus benjamina", nickname:"Fíkus", waterDays:7, fertilizeDays:30, light:"Světlé místo", notes:"Nesnáší průvan a stěhování.", emoji:"🌳", color:"#86efac" },
+  { name:"Epipremnum aureum", nickname:"Pothos", waterDays:7, fertilizeDays:30, light:"Toleruje stín", notes:"Velmi nenáročná. Ideální začátečník.", emoji:"🍃", color:"#4ade80" },
+  { name:"Aloe vera", nickname:"Aloe vera", waterDays:14, fertilizeDays:60, light:"Přímé slunce", notes:"Suché léto, suché zimo.", emoji:"🌵", color:"#a3e635" },
+  { name:"Crassula ovata", nickname:"Tučnolist", waterDays:14, fertilizeDays:60, light:"Přímé slunce", notes:"Sukulentní — přelití škodí.", emoji:"🌱", color:"#86efac" },
+  { name:"Chlorophytum comosum", nickname:"Zelenec", waterDays:7, fertilizeDays:30, light:"Rozptýlené světlo", notes:"Tvoří výhonky — lze množit.", emoji:"🌾", color:"#d9f99d" },
+  { name:"Ficus lyrata", nickname:"Fíkus lyrovitý", waterDays:7, fertilizeDays:30, light:"Jasné nepřímé světlo", notes:"Nesnáší přesun, průvan.", emoji:"🫧", color:"#6ee7b7" },
+  { name:"Calathea orbifolia", nickname:"Kalatea", waterDays:5, fertilizeDays:21, light:"Polostín", notes:"Nesnáší přímé slunce ani tvrdou vodu.", emoji:"🌀", color:"#a78bfa" },
+  { name:"Dracaena marginata", nickname:"Dracéna", waterDays:10, fertilizeDays:45, light:"Světlo i polostín", notes:"Nesnáší fluorid ve vodě.", emoji:"🌴", color:"#fb923c" },
+  { name:"Zamioculcas zamiifolia", nickname:"ZZ rostlina", waterDays:14, fertilizeDays:60, light:"Polostín až stín", notes:"Extrémně odolná. Zapomenutelná péče.", emoji:"⚡", color:"#fbbf24" },
+  { name:"Hedera helix", nickname:"Břečťan", waterDays:5, fertilizeDays:21, light:"Polostín", notes:"Mírně vlhká půda, chladnější prostředí.", emoji:"🍀", color:"#34d399" },
+  { name:"Orchidea Phalaenopsis", nickname:"Orchidej", waterDays:7, fertilizeDays:21, light:"Nepřímé světlo", notes:"Kořeny musí schnout mezi zálivkami.", emoji:"🌺", color:"#f0abfc" },
+  { name:"Cactus mix", nickname:"Kaktus", waterDays:21, fertilizeDays:90, light:"Přímé slunce", notes:"V zimě téměř nezalévat.", emoji:"🌵", color:"#4ade80" },
+];
+
+const today = () => new Date().toISOString().split("T")[0];
+const addDays = (d,n) => { const x=new Date(d); x.setDate(x.getDate()+n); return x.toISOString().split("T")[0]; };
+const diffDays = (a,b) => Math.round((new Date(a)-new Date(b))/86400000);
+const uid = () => Math.random().toString(36).slice(2,9);
+
+function getSeason() {
+  const m = new Date().getMonth()+1;
+  if(m>=3&&m<=5) return "spring";
+  if(m>=6&&m<=8) return "summer";
+  if(m>=9&&m<=11) return "autumn";
+  return "winter";
+}
+
+// ═══════════════════════════════════════════════════════════
+// INDEXEDDB — primary storage (survives SW access)
+// ═══════════════════════════════════════════════════════════
+let _db = null;
+async function openDB() {
+  if (_db) return _db;
+  return new Promise((res, rej) => {
+    const req = indexedDB.open("rostliny", 1);
+    req.onupgradeneeded = e => e.target.result.createObjectStore("data");
+    req.onsuccess = e => { _db = e.target.result; res(_db); };
+    req.onerror = rej;
+  });
+}
+async function dbGet(key) {
+  const db = await openDB();
+  return new Promise((res,rej)=>{ const r=db.transaction("data","readonly").objectStore("data").get(key); r.onsuccess=()=>res(r.result); r.onerror=rej; });
+}
+async function dbSet(key, val) {
+  const db = await openDB();
+  return new Promise((res,rej)=>{ const tx=db.transaction("data","readwrite"); tx.objectStore("data").put(val,key); tx.oncomplete=res; tx.onerror=rej; });
+}
+
+// ═══════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════
+const DEFAULT_PLANTS = [
+  { id:"p1", name:"Monstera deliciosa", nickname:"Monsteřák", waterDays:7, fertilizeDays:30, light:"Nepřímé světlo", notes:"Otírej listy vlhkým hadříkem.", lastWatered:addDays(today(),-5), lastFertilized:addDays(today(),-20), status:"good", emoji:"🌿", color:"#22c55e", waterHistory:[], photo:null },
+  { id:"p2", name:"Sansevieria trifasciata", nickname:"Tchynin jazyk", waterDays:14, fertilizeDays:60, light:"Toleruje stín", notes:"Přelití je horší než nedostatek.", lastWatered:addDays(today(),-12), lastFertilized:addDays(today(),-55), status:"excellent", emoji:"🗡️", color:"#84cc16", waterHistory:[], photo:null },
+  { id:"p3", name:"Spathiphyllum wallisii", nickname:"Lopatkovec", waterDays:5, fertilizeDays:21, light:"Polostín", notes:"Svěšené listy = žízeň.", lastWatered:addDays(today(),-6), lastFertilized:addDays(today(),-25), status:"fair", emoji:"🌸", color:"#f472b6", waterHistory:[], photo:null },
+];
+
+let S = {
+  plants: [], season: getSeason(), view: "home",
+  selected: null, showAdd: false, search: "",
+  installPrompt: null, notifState: "unknown", // unknown|granted|denied|unsupported
+  isOnline: navigator.onLine, pbsRegistered: false,
+  addStep: "choose", pendingPhoto: null, pendingIdent: null,
+};
+
+async function loadState() {
+  const stored = await dbGet("plants");
+  S.plants = stored || DEFAULT_PLANTS;
+  S.notifState = "Notification" in window ? Notification.permission : "unsupported";
+  render();
+  syncToSW();
+}
+
+async function savePlants() {
+  await dbSet("plants", S.plants);
+  syncToSW();
+}
+
+function syncToSW() {
+  if (!navigator.serviceWorker?.controller) return;
+  navigator.serviceWorker.controller.postMessage({ type:"STORE_PLANTS", plants: S.plants });
+}
+
+function set(patch, skipRender=false) {
+  Object.assign(S, patch);
+  if (!skipRender) render();
+}
+
+// ═══════════════════════════════════════════════════════════
+// NOTIFICATIONS & PERIODIC SYNC
+// ═══════════════════════════════════════════════════════════
+async function requestNotifications() {
+  if (!("Notification" in window)) { toast("Notifikace nejsou podporovány","w"); return; }
+  const p = await Notification.requestPermission();
+  S.notifState = p;
+  if (p === "granted") {
+    await registerPeriodicSync();
+    toast("🔔 Notifikace povoleny!");
+  } else {
+    toast("Notifikace nebyly povoleny","w");
+  }
+  render();
+}
+
+async function registerPeriodicSync() {
+  if (!("serviceWorker" in navigator)) return;
+  const reg = await navigator.serviceWorker.ready;
+  if (!("periodicSync" in reg)) {
+    // Periodic Sync not supported — fall back to interval check
+    S.pbsRegistered = false;
+    setupFallbackInterval();
+    render();
+    return;
+  }
+  try {
+    const status = await navigator.permissions.query({ name:"periodic-background-sync" });
+    if (status.state === "granted") {
+      await reg.periodicSync.register("plant-care-check", { minInterval: 12 * 60 * 60 * 1000 }); // 12h
+      S.pbsRegistered = true;
+      render();
+      toast("⏰ Pravidelné kontroly nastaveny (Periodic Sync)");
+    }
+  } catch(e) {
+    setupFallbackInterval();
+  }
+}
+
+// Fallback: check plants every time app is opened / becomes visible
+function setupFallbackInterval() {
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) checkAndNotify();
+  });
+}
+
+function checkAndNotify() {
+  if (S.notifState !== "granted") return;
+  const mult = SM[S.season];
+  const waterDue = S.plants.filter(p => Math.round(p.waterDays*mult) - diffDays(today(), p.lastWatered) <= 0);
+  const fertDue  = S.plants.filter(p => Math.round(p.fertilizeDays*mult) - diffDays(today(), p.lastFertilized) <= 0);
+  // Only notify if we haven't notified today
+  const lastCheck = localStorage.getItem("lastNotifCheck");
+  if (lastCheck === today()) return;
+  localStorage.setItem("lastNotifCheck", today());
+  if (waterDue.length > 0) new Notification("💧 Čas zalít!", { body: waterDue.map(p=>p.nickname||p.name).join(", "), icon:"/icon-192.png", tag:"water" });
+  if (fertDue.length > 0)  new Notification("🌿 Čas hnojit!", { body: fertDue.map(p=>p.nickname||p.name).join(", "), icon:"/icon-192.png", tag:"fert" });
+}
+
+// ═══════════════════════════════════════════════════════════
+// AI (online only)
+// ═══════════════════════════════════════════════════════════
+async function callClaude(messages) {
+  if (!S.isOnline) throw new Error("offline");
+  const key = localStorage.getItem("apiKey")||"";
+  if (!key) throw new Error("nokey");
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method:"POST",
+    headers:{ "Content-Type":"application/json", "x-api-key":key, "anthropic-version":"2023-06-01", "anthropic-dangerous-direct-browser-access":"true" },
+    body: JSON.stringify({ model:"claude-sonnet-4-20250514", max_tokens:1000, messages })
+  });
+  const d = await r.json();
+  if (d.error) throw new Error(d.error.message);
+  const text = d.content?.find(b=>b.type==="text")?.text||"";
+  return JSON.parse(text.replace(/```json|```/g,"").trim());
+}
+
+async function identifyPlant(base64, mime) {
+  return callClaude([{ role:"user", content:[
+    { type:"image", source:{ type:"base64", media_type:mime, data:base64 }},
+    { type:"text", text:`Identifikuj pokojovou rostlinu. Odpověz POUZE JSON bez markdown:
+{"name":"vědecký název","nickname":"český název","waterDays":7,"fertilizeDays":30,"light":"světlo","notes":"tip","emoji":"🌿","color":"#22c55e"}` }
+  ]}]);
+}
+
+async function diagnoseStatus(base64, mime, name) {
+  return callClaude([{ role:"user", content:[
+    { type:"image", source:{ type:"base64", media_type:mime, data:base64 }},
+    { type:"text", text:`Analyzuj zdraví rostliny ${name}. Odpověz POUZE JSON:
+{"status":"excellent|good|fair|poor","diagnosis":"popis česky","action":"akce česky"}` }
+  ]}]);
+}
+
+// ═══════════════════════════════════════════════════════════
+// TOASTS
+// ═══════════════════════════════════════════════════════════
+function toast(msg, type="s") {
+  const el = document.createElement("div");
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  document.getElementById("TC").appendChild(el);
+  setTimeout(() => el.remove(), 3000);
+}
+
+// ═══════════════════════════════════════════════════════════
+// ACTIONS
+// ═══════════════════════════════════════════════════════════
+async function waterPlant(id) {
+  const p = S.plants.find(x=>x.id===id);
+  S.plants = S.plants.map(x => x.id===id ? {...x, lastWatered:today(), waterHistory:[...(x.waterHistory||[]),today()].slice(-30)} : x);
+  await savePlants(); render();
+  toast(`💧 ${p?.nickname||p?.name} zalita!`);
+}
+
+async function fertilizePlant(id) {
+  const p = S.plants.find(x=>x.id===id);
+  S.plants = S.plants.map(x => x.id===id ? {...x, lastFertilized:today()} : x);
+  await savePlants(); render();
+  toast(`🌿 ${p?.nickname||p?.name} hnojeno!`, "i");
+}
+
+async function deletePlant(id) {
+  S.plants = S.plants.filter(x=>x.id!==id);
+  S.selected = null;
+  await savePlants(); render();
+  toast("Rostlina odebrána.","w");
+}
+
+async function addPlant(plant) {
+  S.plants = [...S.plants, plant];
+  S.showAdd = false; S.addStep = "choose"; S.pendingPhoto = null; S.pendingIdent = null;
+  await savePlants(); render();
+  toast(`🌱 ${plant.nickname||plant.name} přidána!`);
+}
+
+async function updateStatus(id, status, note) {
+  S.plants = S.plants.map(x => x.id===id ? {...x, status, statusNote:note} : x);
+  await savePlants(); render();
+}
+
+// ═══════════════════════════════════════════════════════════
+// PHOTO HELPERS
+// ═══════════════════════════════════════════════════════════
+function pickPhoto(callback) {
+  const inp = document.createElement("input");
+  inp.type="file"; inp.accept="image/*"; inp.capture="environment";
+  inp.onchange = async e => {
+    const file = e.target.files[0]; if(!file) return;
+    const base64 = await new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result.split(",")[1]); r.onerror=rej; r.readAsDataURL(file); });
+    callback(base64, file.type, `data:${file.type};base64,${base64}`);
+  };
+  inp.click();
+}
+
+// ═══════════════════════════════════════════════════════════
+// RENDER HELPERS
+// ═══════════════════════════════════════════════════════════
+function cardHTML(p) {
+  const mult = SM[S.season];
+  const dw = Math.round(p.waterDays*mult) - diffDays(today(), p.lastWatered);
+  const df = Math.round(p.fertilizeDays*mult) - diffDays(today(), p.lastFertilized);
+  const urgent = dw<=0||df<=0;
+  const thumb = p.photo ? `<img src="${p.photo}" alt="">` : `<span style="font-size:22px">${p.emoji}</span>`;
+  return `<div class="card ${urgent?'urgent':''}" onclick="openDetail('${p.id}')">
+    <div class="bar" style="background:${p.color}"></div>
+    <div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:10px">
+      <div class="thumb" style="background:${p.color}22;border:1px solid ${p.color}44">${thumb}</div>
+      <div style="flex:1;min-width:0">
+        <div class="pname">${p.nickname||p.name}</div>
+        <div class="latin">${p.name}</div>
+      </div>
+      <div class="dot" style="background:${SC[p.status]||'#555'};margin-top:5px"></div>
+    </div>
+    <div class="arow">
+      <button class="abtn ${dw<=0?'w-due':'ok'}" onclick="event.stopPropagation();waterPlant('${p.id}')">💧 ${dw<=0?'Zalít!':'za '+dw+'d'}</button>
+      <button class="abtn ${df<=0?'f-due':'ok'}" onclick="event.stopPropagation();fertilizePlant('${p.id}')">🌿 ${df<=0?'Hnojit!':'za '+df+'d'}</button>
+    </div>
+  </div>`;
+}
+
+function detailHTML(p) {
+  const mult = SM[S.season];
+  const dw = Math.round(p.waterDays*mult) - diffDays(today(), p.lastWatered);
+  const df = Math.round(p.fertilizeDays*mult) - diffDays(today(), p.lastFertilized);
+  const sc = SC[p.status]||"#888";
+  const offlineNote = !S.isOnline ? `<div style="padding:8px 12px;border-radius:8px;background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.2);font-size:11px;color:#f87171;margin-bottom:8px">📡 Jsi offline — AI funkce nejsou dostupné</div>` : "";
+  const noKey = S.isOnline && !localStorage.getItem("apiKey") ? `<div style="padding:8px 12px;border-radius:8px;background:rgba(251,191,36,.08);font-size:11px;color:#fbbf24;margin-bottom:8px">⚠️ Nastav API klíč v Nastavení pro AI diagnostiku</div>` : "";
+  return `<div class="overlay" onclick="set({selected:null})">
+  <div class="sheet" onclick="event.stopPropagation()">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px">
+      <div>
+        <div style="font-size:21px;font-weight:900;color:#f0f4f0;font-family:'Fraunces',serif">${p.nickname||p.name}</div>
+        <div style="font-size:12px;color:#3a6a3a;font-style:italic">${p.name}</div>
+      </div>
+      <button class="btn-i" onclick="set({selected:null})">✕</button>
+    </div>
+    ${p.photo?`<img src="${p.photo}" style="width:100%;height:155px;object-fit:cover;border-radius:12px;margin-bottom:14px">`:''}
+    <div style="background:${sc}12;border:1px solid ${sc}35;border-radius:10px;padding:10px 14px;margin-bottom:12px">
+      <div style="display:flex;gap:7px;align-items:center;margin-bottom:${p.statusNote?4:0}px">
+        <div class="dot" style="background:${sc}"></div>
+        <span style="font-size:11px;font-weight:700;color:${sc};text-transform:uppercase;letter-spacing:1px">${SN[p.status]||p.status} stav</span>
+      </div>
+      ${p.statusNote?`<div style="font-size:12px;color:#7a8a7a">${p.statusNote}</div>`:''}
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">
+      <div style="background:rgba(255,255,255,.04);border-radius:10px;padding:11px;border:1px solid rgba(255,255,255,.07)">
+        <div style="font-size:11px;color:#3a6a3a;margin-bottom:3px">💧 Zálivka</div>
+        <div style="font-size:21px;font-weight:800;color:${dw<=0?'#fbbf24':'#22d3ee'}">${dw<=0?'Teď!':dw+'d'}</div>
+        <div style="font-size:10px;color:#2a4a2a;margin-top:1px">${addDays(p.lastWatered,Math.round(p.waterDays*mult))}</div>
+      </div>
+      <div style="background:rgba(255,255,255,.04);border-radius:10px;padding:11px;border:1px solid rgba(255,255,255,.07)">
+        <div style="font-size:11px;color:#3a6a3a;margin-bottom:3px">🌿 Hnojení</div>
+        <div style="font-size:21px;font-weight:800;color:${df<=0?'#fbbf24':'#a3e635'}">${df<=0?'Teď!':df+'d'}</div>
+        <div style="font-size:10px;color:#2a4a2a;margin-top:1px">${addDays(p.lastFertilized,Math.round(p.fertilizeDays*mult))}</div>
+      </div>
+    </div>
+    <div style="background:rgba(255,255,255,.03);border-radius:9px;padding:9px 13px;margin-bottom:12px;font-size:12px;color:#5a7a5a;line-height:1.7">
+      ☀️ ${p.light} · 📝 ${p.notes}
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:9px">
+      <button onclick="waterPlant('${p.id}');set({selected:null})" style="padding:11px;border-radius:10px;border:none;cursor:pointer;background:rgba(34,211,238,.15);color:#22d3ee;font-size:13px;font-weight:700">💧 Zalít</button>
+      <button onclick="fertilizePlant('${p.id}');set({selected:null})" style="padding:11px;border-radius:10px;border:none;cursor:pointer;background:rgba(163,230,53,.15);color:#a3e635;font-size:13px;font-weight:700">🌿 Hnojit</button>
+    </div>
+    ${offlineNote}${noKey}
+    <button class="btn-g" onclick="triggerDiagnose('${p.id}')" style="margin-bottom:8px;${!S.isOnline?'opacity:.4;pointer-events:none':''}">📷 Vyfotit a diagnostikovat (AI)</button>
+    <button class="btn-d" onclick="deletePlant('${p.id}')">Odebrat rostlinu</button>
+  </div></div>`;
+}
+
+function addModalHTML() {
+  const step = S.addStep;
+  const offlineWarn = !S.isOnline ? `<div style="padding:8px 12px;border-radius:8px;background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.2);font-size:11px;color:#f87171;margin-bottom:10px">📡 Jsi offline — AI identifikace není dostupná</div>` : "";
+  const noKeyWarn = S.isOnline && !localStorage.getItem("apiKey") ? `<div style="padding:8px 12px;border-radius:8px;background:rgba(251,191,36,.08);font-size:11px;color:#fbbf24;margin-bottom:10px">⚠️ Pro AI identifikaci nastav API klíč v Nastavení</div>` : "";
+
+  let body = "";
+  if (step === "choose") {
+    body = `${offlineWarn}${noKeyWarn}
+      <div style="display:flex;flex-direction:column;gap:9px">
+        <button onclick="startPhotoIdent()" ${!S.isOnline||!localStorage.getItem('apiKey')?'disabled style="opacity:.4;cursor:not-allowed"':''} style="padding:17px;border-radius:12px;border:1px dashed rgba(34,197,94,.4);cursor:pointer;background:rgba(34,197,94,.07);color:#4ade80;font-size:14px;font-weight:700;width:100%">
+          📷 Vyfotit → AI identifikace
+        </button>
+        <button onclick="set({addStep:'db'})" style="padding:17px;border-radius:12px;border:1px solid rgba(255,255,255,.09);cursor:pointer;background:rgba(255,255,255,.04);color:#a3e635;font-size:13px;font-weight:600;width:100%">
+          📚 Vybrat z databáze (offline)
+        </button>
+        <button onclick="set({addStep:'manual'})" style="padding:17px;border-radius:12px;border:1px solid rgba(255,255,255,.07);cursor:pointer;background:rgba(255,255,255,.03);color:#5a7a5a;font-size:13px;font-weight:600;width:100%">
+          ✏️ Zadat ručně
+        </button>
+      </div>`;
+  } else if (step === "db") {
+    body = `<div style="margin-bottom:10px;font-size:12px;color:#3a6a3a">Vyber druh z databáze:</div>
+      <div style="display:flex;flex-direction:column;gap:6px;max-height:320px;overflow-y:auto">
+        ${SPECIES_DB.map((s,i)=>`<button class="species-chip" onclick="selectSpecies(${i})">
+          <span style="font-size:16px">${s.emoji}</span>
+          <span style="font-size:13px;font-weight:700;color:#d0e0d0;margin-left:8px">${s.nickname}</span>
+          <span style="font-size:11px;color:#3a5a3a;margin-left:6px;font-style:italic">${s.name}</span>
+          <span style="float:right;font-size:11px;color:#3a5a3a">💧${s.waterDays}d</span>
+        </button>`).join("")}
+      </div>
+      <button class="btn-g" onclick="set({addStep:'choose'})" style="margin-top:10px">← Zpět</button>`;
+  } else if (step === "identifying") {
+    body = `<div style="text-align:center;padding:40px 0">
+      <div style="font-size:36px;animation:spin 1.5s linear infinite;display:inline-block">🔍</div>
+      <div style="font-size:14px;color:#4a6a4a;margin-top:12px">Identifikuji rostlinu...</div>
+    </div>`;
+  } else if (step === "confirm" && S.pendingIdent) {
+    const r = S.pendingIdent;
+    body = `
+      ${S.pendingPhoto?`<img src="${S.pendingPhoto}" style="width:100%;height:120px;object-fit:cover;border-radius:10px;margin-bottom:12px">`:''}
+      <div style="background:rgba(34,197,94,.07);border:1px solid rgba(34,197,94,.2);border-radius:10px;padding:13px;margin-bottom:13px">
+        <div style="font-size:10px;color:#4ade80;font-weight:700;letter-spacing:.5px;margin-bottom:3px">🤖 IDENTIFIKOVÁNO</div>
+        <div style="font-size:17px;font-weight:800;color:#f0f4f0;font-family:'Fraunces',serif">${r.nickname}</div>
+        <div style="font-size:11px;color:#4a7a4a;font-style:italic">${r.name}</div>
+        <div style="font-size:11px;color:#5a7a5a;margin-top:7px">💧 ${r.waterDays}d · 🌿 ${r.fertilizeDays}d · ☀️ ${r.light}</div>
+      </div>
+      ${manualFields(r)}
+      <button class="btn-p" onclick="submitForm()" style="margin-top:4px">Přidat do sbírky</button>
+      <button class="btn-g" onclick="set({addStep:'choose',pendingIdent:null,pendingPhoto:null})" style="margin-top:6px">← Zpět</button>`;
+  } else if (step === "manual") {
+    body = `${manualFields()}
+      <button class="btn-p" onclick="submitForm()" style="margin-top:4px">Přidat do sbírky</button>
+      <button class="btn-g" onclick="set({addStep:'choose'})" style="margin-top:6px">← Zpět</button>`;
+  }
+
+  return `<div class="overlay" onclick="closeAdd()">
+  <div class="sheet" onclick="event.stopPropagation()">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px">
+      <div style="font-size:18px;font-weight:800;color:#f0f4f0;font-family:'Fraunces',serif">Přidat rostlinu</div>
+      <button class="btn-i" onclick="closeAdd()">✕</button>
+    </div>
+    ${body}
+  </div></div>`;
+}
+
+function manualFields(pre={}) {
+  return `<div style="display:grid;gap:8px" id="mform">
+    <div class="field"><label>NÁZEV *</label><input id="fn" value="${pre.name||''}" placeholder="Monstera deliciosa"></div>
+    <div class="field"><label>PŘEZDÍVKA</label><input id="fk" value="${pre.nickname||''}" placeholder="Monsteřák"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+      <div class="field"><label>ZÁLIVKA (DNY)</label><input type="number" id="fw" value="${pre.waterDays||7}" min="1"></div>
+      <div class="field"><label>HNOJENÍ (DNY)</label><input type="number" id="ff" value="${pre.fertilizeDays||30}" min="1"></div>
+    </div>
+    <div class="field"><label>SVĚTLO</label><input id="fl" value="${pre.light||''}" placeholder="Nepřímé světlo"></div>
+    <div class="field"><label>POZNÁMKA</label><input id="fno" value="${pre.notes||''}"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+      <div class="field"><label>EMOJI</label><input id="fe" value="${pre.emoji||'🌿'}"></div>
+      <div class="field"><label>BARVA</label><input type="color" id="fc" value="${pre.color||'#22c55e'}" style="height:40px;padding:4px"></div>
+    </div>
+  </div>`;
+}
+
+function settingsHTML() {
+  const key = localStorage.getItem("apiKey")||"";
+  const ns = S.notifState;
+  const pbsLabel = S.pbsRegistered ? "✅ Periodic Sync aktivní (Android Chrome)" : "⚠️ Kontrola při otevření appky";
+  return `<div style="animation:fadeUp .3s ease">
+    <div class="sec">NASTAVENÍ</div>
+    <div style="background:var(--surface);border-radius:14px;padding:17px;border:1px solid var(--border);margin-bottom:12px">
+      <div style="font-size:13px;font-weight:700;color:#c0d8c0;margin-bottom:7px">🔑 Claude API klíč</div>
+      <div style="font-size:12px;color:#3a6a3a;margin-bottom:10px;line-height:1.6">Pro AI identifikaci a diagnostiku. Vyžaduje internet.<br><a href="https://console.anthropic.com" target="_blank" style="color:var(--bright)">console.anthropic.com</a></div>
+      <div class="field" style="margin-bottom:9px"><label>API KLÍČ</label><input type="password" id="apiK" value="${key}" placeholder="sk-ant-..."></div>
+      <button onclick="saveKey()" style="padding:9px 16px;border-radius:8px;border:none;cursor:pointer;background:var(--green);color:#000;font-weight:700;font-size:13px">Uložit</button>
+      ${key?` <button onclick="localStorage.removeItem('apiKey');render()" style="padding:9px 16px;border-radius:8px;border:1px solid rgba(255,255,255,.1);cursor:pointer;background:transparent;color:#5a7a5a;font-size:12px;margin-left:6px">Smazat</button>`:''}
+    </div>
+    <div style="background:var(--surface);border-radius:14px;padding:17px;border:1px solid var(--border);margin-bottom:12px">
+      <div style="font-size:13px;font-weight:700;color:#c0d8c0;margin-bottom:7px">🔔 Notifikace</div>
+      <div style="font-size:12px;color:#3a6a3a;margin-bottom:10px;line-height:1.6">
+        Stav: <span style="color:${ns==='granted'?'#4ade80':ns==='denied'?'#f87171':'#fbbf24'}">${ns==='granted'?'✅ Povoleny':ns==='denied'?'❌ Zakázány (nastav v systému)':ns==='unsupported'?'❌ Nepodporovány':'❓ Nepovoleny'}</span><br>
+        ${ns==='granted'?pbsLabel:''}
+      </div>
+      ${ns!=='granted'&&ns!=='denied'&&ns!=='unsupported'?`<button onclick="requestNotifications()" style="padding:9px 16px;border-radius:8px;border:none;cursor:pointer;background:rgba(34,197,94,.18);color:var(--bright);font-weight:700;font-size:13px">Povolit notifikace</button>`:''}
+      ${ns==='granted'?`<button onclick="testNotif()" style="padding:9px 16px;border-radius:8px;border:1px solid rgba(255,255,255,.1);cursor:pointer;background:transparent;color:#5a7a5a;font-size:12px">Otestovat notifikaci</button>`:''}
+    </div>
+    <div style="background:var(--surface);border-radius:14px;padding:17px;border:1px solid var(--border);margin-bottom:12px">
+      <div style="font-size:13px;font-weight:700;color:#c0d8c0;margin-bottom:7px">📤 Data</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button onclick="exportData()" style="padding:9px 14px;border-radius:8px;border:1px solid rgba(255,255,255,.1);cursor:pointer;background:transparent;color:#8a9b8a;font-size:12px">Export JSON</button>
+        <button onclick="document.getElementById('impI').click()" style="padding:9px 14px;border-radius:8px;border:1px solid rgba(255,255,255,.1);cursor:pointer;background:transparent;color:#8a9b8a;font-size:12px">Import JSON</button>
+        <input id="impI" type="file" accept=".json" style="display:none" onchange="importData(this)">
+      </div>
+    </div>
+    <div style="padding:12px 14px;background:rgba(34,197,94,.04);border-radius:10px;border:1px solid rgba(34,197,94,.1);font-size:11px;color:#2a5a2a;line-height:1.7">
+      <strong style="color:#4ade80">ℹ️ O notifikacích</strong><br>
+      Android Chrome s nainstalovanou PWA: Periodic Sync — kontrola každých 12h automaticky na pozadí.<br>
+      Ostatní: kontrola při každém otevření appky (jednou denně).
+    </div>
+  </div>`;
+}
+
+// ═══════════════════════════════════════════════════════════
+// EVENT HANDLERS
+// ═══════════════════════════════════════════════════════════
+function openDetail(id) { set({ selected: id }); }
+function closeAdd() { set({ showAdd:false, addStep:"choose", pendingPhoto:null, pendingIdent:null }); }
+
+function selectSpecies(i) {
+  const s = SPECIES_DB[i];
+  set({ addStep:"manual", pendingIdent: s });
+  // After render, pre-fill form
+  setTimeout(() => {
+    const map = {fn:'name',fk:'nickname',fw:'waterDays',ff:'fertilizeDays',fl:'light',fno:'notes',fe:'emoji',fc:'color'};
+    Object.entries(map).forEach(([id,key]) => { const el=document.getElementById(id); if(el&&s[key]!==undefined) el.value=s[key]; });
+  }, 50);
+}
+
+async function startPhotoIdent() {
+  pickPhoto(async (base64, mime, dataUrl) => {
+    set({ addStep:"identifying", pendingPhoto: dataUrl });
+    try {
+      const result = await identifyPlant(base64, mime);
+      set({ addStep:"confirm", pendingIdent: result });
+    } catch(e) {
+      const msg = e.message==="offline" ? "Jsi offline" : e.message==="nokey" ? "Nastav API klíč v Nastavení" : "Identifikace se nezdařila";
+      toast(msg,"w");
+      set({ addStep:"manual" });
+    }
+  });
+}
+
+async function triggerDiagnose(id) {
+  pickPhoto(async (base64, mime) => {
+    toast("🔍 Analyzuji stav...","i");
+    try {
+      const p = S.plants.find(x=>x.id===id);
+      const result = await diagnoseStatus(base64, mime, p?.name||"");
+      await updateStatus(id, result.status, result.diagnosis);
+      toast(`🤖 ${result.diagnosis}`,"i");
+    } catch(e) {
+      toast(e.message==="offline"?"Jsi offline":e.message==="nokey"?"Nastav API klíč":"Diagnóza se nezdařila","w");
+    }
+  });
+}
+
+async function submitForm() {
+  const name = document.getElementById("fn")?.value?.trim();
+  if (!name) { toast("Vyplň název rostliny","w"); return; }
+  await addPlant({
+    id: uid(), name,
+    nickname: document.getElementById("fk")?.value?.trim()||"",
+    waterDays: parseInt(document.getElementById("fw")?.value)||7,
+    fertilizeDays: parseInt(document.getElementById("ff")?.value)||30,
+    light: document.getElementById("fl")?.value?.trim()||"",
+    notes: document.getElementById("fno")?.value?.trim()||"",
+    emoji: document.getElementById("fe")?.value?.trim()||"🌿",
+    color: document.getElementById("fc")?.value||"#22c55e",
+    lastWatered: today(), lastFertilized: today(),
+    status:"good", waterHistory:[], photo: S.pendingPhoto||null,
+  });
+}
+
+function saveKey() {
+  const k = document.getElementById("apiK")?.value?.trim();
+  if(k) { localStorage.setItem("apiKey",k); toast("🔑 Klíč uložen!"); render(); }
+}
+
+function testNotif() {
+  if(S.notifState==="granted") new Notification("🌿 Test notifikace", { body:"Appka funguje správně!", icon:"/icon-192.png" });
+}
+
+function exportData() {
+  const blob = new Blob([JSON.stringify({plants:S.plants,v:2,exported:new Date().toISOString()},null,2)],{type:"application/json"});
+  const a = document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="moje-rostliny.json"; a.click();
+}
+
+async function importData(input) {
+  const file = input.files[0]; if(!file) return;
+  const r = new FileReader();
+  r.onload = async e => {
+    try {
+      const d = JSON.parse(e.target.result);
+      if(d.plants) { S.plants=d.plants; await savePlants(); render(); toast(`✅ Importováno ${d.plants.length} rostlin!`); }
+    } catch { toast("Chyba importu","w"); }
+  };
+  r.readAsText(file);
+}
+
+function installPWA() {
+  if(S.installPrompt) {
+    S.installPrompt.prompt();
+    S.installPrompt.userChoice.then(r => { if(r.outcome==="accepted") set({installPrompt:null}); });
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+// MAIN RENDER
+// ═══════════════════════════════════════════════════════════
+function render() {
+  const { plants, season, view, selected, showAdd, search, installPrompt, notifState, isOnline } = S;
+  const mult = SM[season];
+  const filtered = plants.filter(p => search===""||p.name.toLowerCase().includes(search.toLowerCase())||(p.nickname||"").toLowerCase().includes(search.toLowerCase()));
+  const urgent = plants.filter(p => {
+    const dw=Math.round(p.waterDays*mult)-diffDays(today(),p.lastWatered);
+    const df=Math.round(p.fertilizeDays*mult)-diffDays(today(),p.lastFertilized);
+    return dw<=0||df<=0;
+  });
+  const next14 = Array.from({length:14},(_,i)=>{ const d=addDays(today(),i); const due=plants.filter(p=>addDays(p.lastWatered,Math.round(p.waterDays*mult))===d||addDays(p.lastFertilized,Math.round(p.fertilizeDays*mult))===d); return {date:d,due}; }).filter(x=>x.due.length>0);
+
+  let main = "";
+  if (view==="home") {
+    main = `
+      ${urgent.length>0?`<div class="urgent-bar"><div style="font-size:12px;font-weight:700;color:#fbbf24;margin-bottom:2px">⚠️ ${urgent.length} ${urgent.length===1?'rostlina čeká':'rostliny čekají'} na péči</div><div style="font-size:12px;color:#7a5a1a">${urgent.map(p=>p.nickname||p.name).join(", ")}</div></div>`:''}
+      ${notifState!=="granted"&&notifState!=="denied"&&notifState!=="unsupported"?`<div class="notif-bar"><span style="font-size:22px">🔔</span><div style="flex:1"><div style="font-size:13px;font-weight:700;color:#c0d8c0">Povolit notifikace</div><div style="font-size:11px;color:#3a6a3a">Připomene, když je čas zalít</div></div><button onclick="requestNotifications()" style="padding:7px 12px;border-radius:8px;border:none;cursor:pointer;background:var(--green);color:#000;font-weight:700;font-size:12px">Povolit</button></div>`:''}
+      <div style="padding:12px 20px"><div class="grid">${filtered.map(cardHTML).join("")}${filtered.length===0?`<div style="grid-column:1/-1;text-align:center;color:#2a4a2a;padding:60px 0;font-size:14px">Žádné rostliny nenalezeny</div>`:""}</div></div>`;
+  } else if (view==="calendar") {
+    main = `<div style="padding:12px 20px;animation:fadeUp .3s ease"><div class="sec">PLÁN PÉČE — 14 DNÍ</div>
+      ${next14.length===0?`<div style="text-align:center;color:#2a4a2a;padding:60px 0;font-size:14px">Vše v pořádku 🌿</div>`
+      :next14.map(({date,due})=>`<div style="margin-bottom:14px"><div style="font-size:10px;color:#3a5a3a;font-weight:700;letter-spacing:1px;margin-bottom:6px">${new Date(date).toLocaleDateString("cs-CZ",{weekday:"long",day:"numeric",month:"long"}).toUpperCase()}</div>
+        ${due.map(p=>{ const nw=addDays(p.lastWatered,Math.round(p.waterDays*mult)),nf=addDays(p.lastFertilized,Math.round(p.fertilizeDays*mult)); return `<div class="cal-item"><span style="font-size:17px">${p.emoji}</span><div><div style="font-size:13px;font-weight:700;color:#c0d8c0">${p.nickname||p.name}</div><div style="font-size:11px;color:#3a5a3a">${nw===date?"💧 zálivka":""}${nw===date&&nf===date?" · ":""}${nf===date?"🌿 hnojení":""}</div></div></div>`; }).join("")}</div>`).join("")}
+    </div>`;
+  } else if (view==="stats") {
+    main = `<div style="padding:12px 20px;animation:fadeUp .3s ease"><div class="sec">PŘEHLED</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px">
+        ${[{label:"Celkem rostlin",v:plants.length,i:"🌿"},{label:"Potřebují péči",v:urgent.length,i:"⚠️"},{label:"Výborný stav",v:plants.filter(p=>p.status==="excellent").length,i:"✨"},{label:"S fotografií",v:plants.filter(p=>p.photo).length,i:"📷"}]
+        .map(s=>`<div class="stat-card"><div style="font-size:21px;margin-bottom:3px">${s.i}</div><div style="font-size:21px;font-weight:800;color:#f0f4f0;font-family:'Fraunces',serif">${s.v}</div><div style="font-size:11px;color:#2a4a2a;margin-top:2px">${s.label}</div></div>`).join("")}
+      </div>
+      ${plants.map(p=>`<div onclick="openDetail('${p.id}')" style="display:flex;align-items:center;gap:10px;padding:9px 12px;background:rgba(255,255,255,.03);border-radius:9px;margin-bottom:5px;border:1px solid rgba(255,255,255,.06);cursor:pointer"><span style="font-size:16px">${p.emoji}</span><div style="flex:1"><div style="font-size:13px;font-weight:600;color:#c0d8c0">${p.nickname||p.name}</div></div><div style="display:flex;align-items:center;gap:5px"><div class="dot" style="background:${SC[p.status]||'#555'}"></div><span style="font-size:11px;color:${SC[p.status]}">${SN[p.status]||""}</span></div></div>`).join("")}
+      <div style="margin-top:14px;padding:12px 14px;background:rgba(34,197,94,.05);border-radius:10px;border:1px solid rgba(34,197,94,.1);font-size:12px;color:#3a6a3a;line-height:1.7">
+        <strong style="color:var(--bright)">💡 Tip: </strong>${{spring:"Jaro — ideální čas na přesazení a dělení.",summer:"Léto — zalévej více, sleduj vlhkost.",autumn:"Podzim — zpomal hnojení.",winter:"Zima — minimum zálivky, žádné hnojení."}[season]}
+      </div>
+    </div>`;
+  } else if (view==="settings") {
+    main = `<div style="padding:12px 20px">${settingsHTML()}</div>`;
+  }
+
+  document.getElementById("app").innerHTML = `
+    <div class="offline-bar ${!isOnline?'show':''}">📡 Jsi offline — AI funkce nejsou dostupné, vše ostatní funguje</div>
+    <div style="padding:26px 20px 0">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start">
+        <div>
+          <div style="font-size:26px;font-weight:900;color:#f0f4f0;font-family:'Fraunces',serif;line-height:1.1">Moje rostliny</div>
+          <div style="font-size:12px;color:#2a5a2a;margin-top:2px">${SL[season]} · ${plants.length} rostlin${!isOnline?' · 📡 offline':''}</div>
+        </div>
+        <button onclick="set({showAdd:true})" style="width:44px;height:44px;border-radius:12px;border:none;background:var(--green);color:#000;font-size:22px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-weight:700;box-shadow:0 4px 20px rgba(34,197,94,.4)">+</button>
+      </div>
+      <div style="display:flex;gap:6px;margin-top:13px;overflow-x:auto;padding-bottom:4px">
+        ${Object.entries(SL).map(([s,l])=>`<button onclick="set({season:'${s}'})" style="padding:5px 12px;border-radius:20px;border:${s===season?'1px solid rgba(34,197,94,.35)':'1px solid rgba(255,255,255,.07)'};cursor:pointer;white-space:nowrap;background:${s===season?'rgba(34,197,94,.18)':'rgba(255,255,255,.04)'};color:${s===season?'#4ade80':'#3a5a3a'};font-size:12px;font-weight:${s===season?700:500}">${l}</button>`).join("")}
+      </div>
+      <div style="position:relative;margin-top:11px">
+        <span style="position:absolute;left:11px;top:50%;transform:translateY(-50%);font-size:13px;color:#2a4a2a">🔍</span>
+        <input value="${search}" oninput="set({search:this.value})" placeholder="Hledat..." style="width:100%;padding:9px 12px 9px 32px;border-radius:10px;border:1px solid rgba(255,255,255,.07);background:rgba(255,255,255,.04);color:var(--text);font-size:13px">
+      </div>
+    </div>
+    ${installPrompt?`<div style="margin:12px 20px 0;padding:11px 14px;border-radius:11px;background:rgba(34,197,94,.07);border:1px solid rgba(34,197,94,.2);display:flex;align-items:center;gap:10px"><span style="font-size:20px">📲</span><div style="flex:1"><div style="font-size:13px;font-weight:700;color:#c0d8c0">Nainstalovat appku</div><div style="font-size:11px;color:#3a6a3a">Přidat na plochu</div></div><button onclick="installPWA()" style="padding:7px 12px;border-radius:8px;border:none;cursor:pointer;background:var(--green);color:#000;font-weight:700;font-size:12px">Instalovat</button></div>`:''}
+    ${main}
+    <nav class="bottom-nav">
+      ${[{id:"home",i:"🌿",l:"Rostliny"},{id:"calendar",i:"📅",l:"Plán"},{id:"stats",i:"📊",l:"Přehled"},{id:"settings",i:"⚙️",l:"Nastavení"}].map(t=>`<button class="nav-btn ${view===t.id?'active':''}" onclick="set({view:'${t.id}'})"><span class="ico">${t.i}</span><span class="lbl">${t.l}</span></button>`).join("")}
+    </nav>
+    ${selected?detailHTML(plants.find(p=>p.id===selected)||{}):''}
+    ${showAdd?addModalHTML():''}
+  `;
+}
+
+// ═══════════════════════════════════════════════════════════
+// PWA / SW SETUP
+// ═══════════════════════════════════════════════════════════
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", async () => {
+    const reg = await navigator.serviceWorker.register("/sw.js");
+    console.log("SW:", reg.scope);
+    // Check if periodic sync already registered
+    if ("periodicSync" in reg) {
+      const tags = await reg.periodicSync.getTags();
+      if (tags.includes("plant-care-check")) S.pbsRegistered = true;
+    }
+  });
+}
+
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); S.installPrompt=e; render(); });
+window.addEventListener("appinstalled", () => { S.installPrompt=null; toast("🎉 Appka nainstalována!"); render(); });
+window.addEventListener("online",  () => { S.isOnline=true;  render(); });
+window.addEventListener("offline", () => { S.isOnline=false; render(); toast("📡 Jsi offline","w"); });
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && S.notifState==="granted") checkAndNotify();
+});
+
+// ── Boot ───────────────────────────────────────────────────
+loadState();
+</script>
+</body>
+</html>
