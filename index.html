@@ -277,34 +277,68 @@ function checkAndNotify() {
 // ═══════════════════════════════════════════════════════════
 // AI (online only)
 // ═══════════════════════════════════════════════════════════
-async function callClaude(messages) {
+async function callClaude(messages, attempt=1) {
   if (!S.isOnline) throw new Error("offline");
   const key = localStorage.getItem("apiKey")||"";
   if (!key) throw new Error("nokey");
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method:"POST",
     headers:{ "Content-Type":"application/json", "x-api-key":key, "anthropic-version":"2023-06-01", "anthropic-dangerous-direct-browser-access":"true" },
-    body: JSON.stringify({ model:"claude-sonnet-4-20250514", max_tokens:1000, messages })
+    body: JSON.stringify({ model:"claude-sonnet-4-20250514", max_tokens:1500, messages })
   });
   const d = await r.json();
-  if (d.error) throw new Error(d.error.message);
+  if (d.error) {
+    if (attempt < 2) return callClaude(messages, attempt+1); // retry once
+    throw new Error(d.error.message);
+  }
   const text = d.content?.find(b=>b.type==="text")?.text||"";
-  return JSON.parse(text.replace(/```json|```/g,"").trim());
+  // Robust JSON extraction — find first { ... } block
+  const match = text.match(/\{[\s\S]*\}/);
+  if (!match) {
+    if (attempt < 2) return callClaude(messages, attempt+1);
+    throw new Error("Nepodařilo se zparsovat odpověď");
+  }
+  try {
+    return JSON.parse(match[0]);
+  } catch {
+    if (attempt < 2) return callClaude(messages, attempt+1);
+    throw new Error("Chyba parsování JSON");
+  }
 }
 
 async function identifyPlant(base64, mime) {
   return callClaude([{ role:"user", content:[
     { type:"image", source:{ type:"base64", media_type:mime, data:base64 }},
-    { type:"text", text:`Identifikuj pokojovou rostlinu. Odpověz POUZE JSON bez markdown:
-{"name":"vědecký název","nickname":"český název","waterDays":7,"fertilizeDays":30,"light":"světlo","notes":"tip","emoji":"🌿","color":"#22c55e"}` }
+    { type:"text", text:`Jsi expert na pokojové rostliny. Identifikuj rostlinu na fotografii.
+
+Vrať POUZE tento JSON objekt, nic jiného před ani za ním:
+{
+  "name": "přesný vědecký název (rod + druh)",
+  "nickname": "nejběžnější český název",
+  "waterDays": <celé číslo — počet dní mezi zálivkami v létě, typicky 5-21>,
+  "fertilizeDays": <celé číslo — počet dní mezi hnojením, typicky 14-90>,
+  "light": "stručný popis nároků na světlo (max 30 znaků)",
+  "notes": "nejdůležitější tip péče (max 60 znaků)",
+  "emoji": "jedno emoji nejvíce asociované s touto rostlinou",
+  "color": "hex barva charakteristická pro tuto rostlinu (barva listů nebo květů)",
+  "confidence": "high nebo medium nebo low"
+}
+
+Pokud rostlinu nedokážeš identifikovat, vrať confidence: "low" a odhadni nejpodobnější druh.` }
   ]}]);
 }
 
 async function diagnoseStatus(base64, mime, name) {
   return callClaude([{ role:"user", content:[
     { type:"image", source:{ type:"base64", media_type:mime, data:base64 }},
-    { type:"text", text:`Analyzuj zdraví rostliny ${name}. Odpověz POUZE JSON:
-{"status":"excellent|good|fair|poor","diagnosis":"popis česky","action":"akce česky"}` }
+    { type:"text", text:`Jsi expert na pokojové rostliny. Analyzuj zdravotní stav rostliny ${name} na fotografii.
+
+Vrať POUZE tento JSON objekt:
+{
+  "status": "excellent nebo good nebo fair nebo poor",
+  "diagnosis": "konkrétní popis stavu v češtině (max 80 znaků)",
+  "action": "nejdůležitější doporučená akce v češtině (max 60 znaků)"
+}` }
   ]}]);
 }
 
@@ -358,15 +392,34 @@ async function updateStatus(id, status, note) {
 // ═══════════════════════════════════════════════════════════
 // PHOTO HELPERS
 // ═══════════════════════════════════════════════════════════
-function pickPhoto(callback) {
+function pickPhoto(callback, forceCamera=false) {
   const inp = document.createElement("input");
-  inp.type="file"; inp.accept="image/*"; inp.capture="environment";
+  inp.type="file"; inp.accept="image/*";
+  if (forceCamera) inp.capture="environment";
   inp.onchange = async e => {
     const file = e.target.files[0]; if(!file) return;
-    const base64 = await new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result.split(",")[1]); r.onerror=rej; r.readAsDataURL(file); });
-    callback(base64, file.type, `data:${file.type};base64,${base64}`);
+    const dataUrl = await resizeImage(file, 1600);
+    const base64 = dataUrl.split(",")[1];
+    callback(base64, "image/jpeg", dataUrl);
   };
   inp.click();
+}
+
+function resizeImage(file, maxPx) {
+  return new Promise(res => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const scale = Math.min(1, maxPx / Math.max(img.width, img.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+      res(canvas.toDataURL("image/jpeg", 0.88));
+    };
+    img.src = url;
+  });
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -453,13 +506,16 @@ function addModalHTML() {
   if (step === "choose") {
     body = `${offlineWarn}${noKeyWarn}
       <div style="display:flex;flex-direction:column;gap:9px">
-        <button onclick="startPhotoIdent()" ${!S.isOnline||!localStorage.getItem('apiKey')?'disabled style="opacity:.4;cursor:not-allowed"':''} style="padding:17px;border-radius:12px;border:1px dashed rgba(34,197,94,.4);cursor:pointer;background:rgba(34,197,94,.07);color:#4ade80;font-size:14px;font-weight:700;width:100%">
-          📷 Vyfotit → AI identifikace
+        <button onclick="startPhotoIdent(false)" ${!S.isOnline||!localStorage.getItem('apiKey')?'disabled style="opacity:.4;cursor:not-allowed"':''} style="padding:15px;border-radius:12px;border:1px dashed rgba(34,197,94,.4);cursor:pointer;background:rgba(34,197,94,.07);color:#4ade80;font-size:14px;font-weight:700;width:100%;display:flex;align-items:center;gap:10px">
+          <span style="font-size:22px">🖼️</span><div style="text-align:left"><div>Vybrat z galerie → AI identifikace</div><div style="font-size:11px;font-weight:400;color:#2a6a2a;margin-top:1px">Nahrát uloženou fotografii</div></div>
         </button>
-        <button onclick="set({addStep:'db'})" style="padding:17px;border-radius:12px;border:1px solid rgba(255,255,255,.09);cursor:pointer;background:rgba(255,255,255,.04);color:#a3e635;font-size:13px;font-weight:600;width:100%">
-          📚 Vybrat z databáze (offline)
+        <button onclick="startPhotoIdent(true)" ${!S.isOnline||!localStorage.getItem('apiKey')?'disabled style="opacity:.4;cursor:not-allowed"':''} style="padding:15px;border-radius:12px;border:1px solid rgba(34,197,94,.25);cursor:pointer;background:rgba(34,197,94,.04);color:#4ade80;font-size:14px;font-weight:600;width:100%;display:flex;align-items:center;gap:10px">
+          <span style="font-size:22px">📷</span><div style="text-align:left"><div>Vyfotit nyní → AI identifikace</div><div style="font-size:11px;font-weight:400;color:#2a6a2a;margin-top:1px">Otevřít kameru</div></div>
         </button>
-        <button onclick="set({addStep:'manual'})" style="padding:17px;border-radius:12px;border:1px solid rgba(255,255,255,.07);cursor:pointer;background:rgba(255,255,255,.03);color:#5a7a5a;font-size:13px;font-weight:600;width:100%">
+        <button onclick="set({addStep:'db'})" style="padding:15px;border-radius:12px;border:1px solid rgba(255,255,255,.09);cursor:pointer;background:rgba(255,255,255,.04);color:#a3e635;font-size:13px;font-weight:600;width:100%;display:flex;align-items:center;gap:10px">
+          <span style="font-size:22px">📚</span><div style="text-align:left"><div>Vybrat z databáze</div><div style="font-size:11px;font-weight:400;color:#3a5a2a;margin-top:1px">15 druhů — funguje offline</div></div>
+        </button>
+        <button onclick="set({addStep:'manual'})" style="padding:13px;border-radius:12px;border:1px solid rgba(255,255,255,.07);cursor:pointer;background:rgba(255,255,255,.03);color:#5a7a5a;font-size:13px;font-weight:500;width:100%">
           ✏️ Zadat ručně
         </button>
       </div>`;
@@ -481,17 +537,23 @@ function addModalHTML() {
     </div>`;
   } else if (step === "confirm" && S.pendingIdent) {
     const r = S.pendingIdent;
+    const confColor = r.confidence==="high"?"#4ade80":r.confidence==="medium"?"#fbbf24":"#f87171";
+    const confLabel = r.confidence==="high"?"Vysoká jistota":r.confidence==="medium"?"Střední jistota":"Nízká jistota — zkontroluj";
     body = `
       ${S.pendingPhoto?`<img src="${S.pendingPhoto}" style="width:100%;height:120px;object-fit:cover;border-radius:10px;margin-bottom:12px">`:''}
       <div style="background:rgba(34,197,94,.07);border:1px solid rgba(34,197,94,.2);border-radius:10px;padding:13px;margin-bottom:13px">
-        <div style="font-size:10px;color:#4ade80;font-weight:700;letter-spacing:.5px;margin-bottom:3px">🤖 IDENTIFIKOVÁNO</div>
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:3px">
+          <div style="font-size:10px;color:#4ade80;font-weight:700;letter-spacing:.5px">🤖 IDENTIFIKOVÁNO</div>
+          <div style="font-size:10px;font-weight:700;color:${confColor}">${confLabel}</div>
+        </div>
         <div style="font-size:17px;font-weight:800;color:#f0f4f0;font-family:'Fraunces',serif">${r.nickname}</div>
         <div style="font-size:11px;color:#4a7a4a;font-style:italic">${r.name}</div>
         <div style="font-size:11px;color:#5a7a5a;margin-top:7px">💧 ${r.waterDays}d · 🌿 ${r.fertilizeDays}d · ☀️ ${r.light}</div>
       </div>
+      ${r.confidence==="low"?`<div style="padding:8px 12px;border-radius:8px;background:rgba(251,191,36,.08);font-size:11px;color:#fbbf24;margin-bottom:10px">⚠️ Nízká jistota — zkontroluj a uprav název ručně</div>`:''}
       ${manualFields(r)}
       <button class="btn-p" onclick="submitForm()" style="margin-top:4px">Přidat do sbírky</button>
-      <button class="btn-g" onclick="set({addStep:'choose',pendingIdent:null,pendingPhoto:null})" style="margin-top:6px">← Zpět</button>`;
+      <button class="btn-g" onclick="set({addStep:'choose',pendingIdent:null,pendingPhoto:null})" style="margin-top:6px">← Zkusit znovu</button>`;
   } else if (step === "manual") {
     body = `${manualFields()}
       <button class="btn-p" onclick="submitForm()" style="margin-top:4px">Přidat do sbírky</button>
@@ -579,18 +641,18 @@ function selectSpecies(i) {
   }, 50);
 }
 
-async function startPhotoIdent() {
+async function startPhotoIdent(forceCamera=false) {
   pickPhoto(async (base64, mime, dataUrl) => {
     set({ addStep:"identifying", pendingPhoto: dataUrl });
     try {
       const result = await identifyPlant(base64, mime);
       set({ addStep:"confirm", pendingIdent: result });
     } catch(e) {
-      const msg = e.message==="offline" ? "Jsi offline" : e.message==="nokey" ? "Nastav API klíč v Nastavení" : "Identifikace se nezdařila";
+      const msg = e.message==="offline" ? "Jsi offline" : e.message==="nokey" ? "Nastav API klíč v Nastavení" : "Identifikace se nezdařila — zkus jiný snímek";
       toast(msg,"w");
       set({ addStep:"manual" });
     }
-  });
+  }, forceCamera);
 }
 
 async function triggerDiagnose(id) {
